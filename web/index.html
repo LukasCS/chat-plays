@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Plays</title>
+<meta name="description" content="Five thousand simulated viewers vote a rover across a field through Kafka. The counters can be crashed at any moment and still count every vote exactly once.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Chat Plays</h1>
+  <p class="lead">Five thousand simulated viewers vote every two seconds on where the rover goes. Every vote travels through Kafka. Two counters add them up, and you can crash them at any moment: no vote is counted twice and none is lost.</p>
+  <p id="mode" class="mode" role="status">Looking for the board</p>
+</header>
+<main>
+  <section id="replay" class="panel" aria-labelledby="replay-title" hidden>
+    <h2 id="replay-title">Recording</h2>
+    <p id="replay-about"></p>
+    <div class="controls">
+      <button type="button" id="play" aria-pressed="true">Pause</button>
+      <label for="scrub">Second <output id="clock" for="scrub">0</output> of <span id="length">0</span></label>
+      <input type="range" id="scrub" min="0" max="0" step="1" value="0">
+    </div>
+  </section>
+
+  <div class="two">
+    <section aria-labelledby="game-title">
+      <h2 id="game-title">The game</h2>
+      <div id="field" class="field" role="img" aria-label="The field"></div>
+      <p id="where" class="soft"></p>
+      <div class="votes" role="group" aria-label="Your vote for this round">
+        <button type="button" data-choice="up">↑ Up</button>
+        <button type="button" data-choice="left">← Left</button>
+        <button type="button" data-choice="right">→ Right</button>
+        <button type="button" data-choice="down">↓ Down</button>
+      </div>
+      <p id="voted" class="soft" role="status"></p>
+    </section>
+
+    <section aria-labelledby="last-title">
+      <h2 id="last-title">The last decided round</h2>
+      <p id="decided" class="soft"></p>
+      <ul id="bars" class="bars"></ul>
+    </section>
+  </div>
+
+  <section aria-labelledby="proof-title">
+    <h2 id="proof-title">Is every vote counted exactly once?</h2>
+    <p class="soft">The viewers write down what they sent. The counters do not see that note; the board compares the two for every round that is at least three rounds old.</p>
+    <dl id="totals" class="totals"></dl>
+    <ul id="counters" class="counters"></ul>
+    <p id="crashed" class="soft" role="status"></p>
+    <div class="scroll" tabindex="0" role="region" aria-labelledby="rounds-title">
+      <table>
+        <caption id="rounds-title">The last rounds, newest first</caption>
+        <thead><tr><th scope="col">Round</th><th scope="col" class="n">Sent</th><th scope="col" class="n">Counted</th><th scope="col">Result</th><th scope="col">The rover moved</th></tr></thead>
+        <tbody id="rounds"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="without-title">
+    <h2 id="without-title">The same crashes with and without the transaction</h2>
+    <p id="proof-about" class="soft"></p>
+    <div class="scroll" tabindex="0" role="region" aria-labelledby="without-title">
+      <table>
+        <thead><tr><th scope="col">How the counters write</th><th scope="col" class="n">Crashes</th><th scope="col" class="n">Votes sent</th><th scope="col" class="n">Votes counted</th><th scope="col" class="n">Counted twice</th><th scope="col" class="n">Lost</th><th scope="col" class="n">Rounds wrong</th></tr></thead>
+        <tbody id="proof"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <ol class="how">
+      <li>The viewers write all votes of a round and the note of what they sent in one transaction.</li>
+      <li>A counter reads a batch of votes, then writes the new counts and "I have read up to here" in one transaction. After a crash at any point, both exist or neither does.</li>
+      <li>A counter's memory is a Kafka topic. A restarted counter reads its part of that topic back and continues where it ends.</li>
+      <li>The referee and this board read committed records only, so they never act on a count that is taken back.</li>
+    </ol>
+  </section>
+</main>
+<footer><p>Code and how it was checked: <a href="https://github.com/LukasCS/chat-plays">github.com/LukasCS/chat-plays</a></p></footer>
+<script src="main.js" type="module"></script>
+</body>
+</html>

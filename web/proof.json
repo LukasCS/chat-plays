@@ -1,0 +1,32 @@
+{
+ "date": "2026-12-10",
+ "rounds": 120,
+ "viewers": 5000,
+ "crashEvery": 3.3,
+ "runs": [
+  {
+   "mode": "exactly-once",
+   "crashes": 232,
+   "rounds": 120,
+   "sent": 360757,
+   "counted": 360757,
+   "countedTwice": 0,
+   "lost": 0,
+   "wrongRounds": 0,
+   "exact": true,
+   "settled": true
+  },
+  {
+   "mode": "at-least-once",
+   "crashes": 240,
+   "rounds": 120,
+   "sent": 359921,
+   "counted": 410949,
+   "countedTwice": 51028,
+   "lost": 0,
+   "wrongRounds": 100,
+   "exact": false,
+   "settled": true
+  }
+ ]
+}

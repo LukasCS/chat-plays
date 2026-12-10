@@ -1,0 +1,89 @@
+# Chat Plays: a crowd of simulated viewers votes a rover across a field; Kafka carries every vote.
+#   docker compose up -d --build      then open http://127.0.0.1:8043
+#   docker compose down -v
+name: chatplays
+
+x-app: &app
+  image: chatplays/app   # one image for every program; built once
+  build: ./app
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 200m
+  pids_limit: 80
+  networks: [inside]
+  depends_on:
+    setup: { condition: service_completed_successfully }
+
+x-counter: &counter
+  <<: *app
+  # Crash-only: the keeper starts a dead counter again at once, and that restart is the recovery.
+  command: ["python", "-m", "chatplays.keeper", "chatplays.counter"]
+  restart: unless-stopped
+
+services:
+  kafka:
+    image: apache/kafka:4.3.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xmx400m -Xms400m
+    mem_limit: 900m
+    networks: [inside]
+
+  setup:
+    image: chatplays/app
+    build: ./app
+    command: ["python", "-m", "chatplays.setup"]
+    networks: [inside]
+    depends_on: [kafka]
+
+  viewers:
+    <<: *app
+    command: ["python", "-m", "chatplays.viewers"]
+    restart: on-failure
+    environment: { VIEWERS: "${VIEWERS:-5000}", ROUNDS: "${ROUNDS:-0}", ROUND_MS: "${ROUND_MS:-2000}" }
+
+  counter-a:
+    <<: *counter
+    environment: { NAME: a, MODE: "${MODE:-exactly-once}", CRASH_RATE: "${CRASH_RATE:-0}" }
+  counter-b:
+    <<: *counter
+    environment: { NAME: b, MODE: "${MODE:-exactly-once}", CRASH_RATE: "${CRASH_RATE:-0}" }
+
+  referee:
+    <<: *app
+    command: ["python", "-m", "chatplays.keeper", "chatplays.referee"]
+    restart: unless-stopped
+    environment: { ROUND_MS: "${ROUND_MS:-2000}" }
+
+  board:
+    <<: *app
+    command: ["python", "-m", "chatplays.board"]
+    restart: unless-stopped
+    environment: { ROUND_MS: "${ROUND_MS:-2000}", COUNTERS: "a,b", WEB: /web }
+    volumes: ["./web:/web:ro"]
+    ports: ["127.0.0.1:${BOARD_PORT:-8043}:8080"]
+    networks: [inside, outside]
+
+  judge:
+    <<: *app
+    profiles: [judge]   # run on demand: docker compose run --rm judge
+    command: ["python", "-m", "chatplays.judge"]
+
+networks:
+  # Kafka and every program talk here; nothing on it can reach the internet.
+  inside:
+    internal: true
+  # Only the board is also on this one, so that its port can be opened to the laptop.
+  outside: {}
